@@ -1,0 +1,63 @@
+version: v1
+
+components:
+- name: web
+  docker:
+    image: ghcr.io/duartesantos8/opengym-web:1.4.7
+  # the image defaults to docker's dns and nginx ignores search domains, so the start script
+  # sets both before the image's own entrypoint renders the nginx config
+  command:
+  - /bin/sh
+  - /etc/nginx/pergola-start.sh
+  ports:
+  - 8080
+  ingresses:
+  - host: web
+    path: /
+    port: 8080
+  files:
+  - path: /etc/nginx/pergola-start.sh
+    content: |
+      set -eu
+      # nginx resolves the api on every request, because its address changes with every restart
+      RESOLVER=$(awk '$1 == "nameserver" { printf "%s%s", sep, ($2 ~ /:/ ? "[" $2 "]" : $2); sep = " " }' /etc/resolv.conf)
+      export RESOLVER
+      case "$BACKEND" in
+      *.*) ;;
+      *) export BACKEND="$BACKEND.$(awk '$1 == "search" { print $2; exit }' /etc/resolv.conf)" ;;
+      esac
+      exec /docker-entrypoint.sh nginx -g 'daemon off;'
+  env:
+  - name: BACKEND
+    component-ref: api
+  - name: PORT
+    value: "3000"
+  # the image runs as uid 101, which cannot bind port 80
+  - name: NGINX_PORT
+    value: "8080"
+
+- name: api
+  docker:
+    image: ghcr.io/duartesantos8/opengym-api:1.4.7
+  ports:
+  - 3000
+  storage:
+  - name: data
+    path: /data
+    size: 4Gi
+  env:
+  - name: ORIGIN
+    config-ref: ORIGIN
+    value: http://localhost:8080
+  - name: RP_ID
+    config-ref: RP_ID
+    value: localhost
+  - name: INVITE_ONLY
+    config-ref: INVITE_ONLY
+    value: "0"
+  - name: ALLOW_GUEST
+    config-ref: ALLOW_GUEST
+    value: "1"
+  # only applies while no profile exists, the first profile becomes owner and admin
+  - name: FIRST_USER_ADMIN
+    value: "1"
