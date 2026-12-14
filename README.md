@@ -65,25 +65,32 @@ pergola add config-data default -p $PROJECT_ID -s dev \
 
 pergola push release -p $PROJECT_ID -s dev -c default
 ```
-`ORIGIN` is `https://` and the host, with no path and no trailing `/`. `RP_ID` is the host alone. Before this step nobody can create a profile, because every passkey sign-up fails.
+`ORIGIN` is `https://` and the host, with no path and no trailing `/`. `RP_ID` is the host alone.
+
+Until step 7, everyone who reaches your URL can create a profile, so continue right away.
 
 ---
 ### 6. Create your admin profile
-Open your URL right after the Release and create your profile with a passkey. The first profile on a new instance becomes its owner and admin. Check that you are the only one:
-```sh
-curl https://<your_opengym_url>/api/health
-```
-The answer must show `"users":1`, and your **Settings** must show the admin dashboard.
+Open your URL and create your profile with a passkey. The first profile on a new instance becomes its owner and admin.
 
 ---
 ### 7. Close the sign-up
-Everyone who reaches your URL can still create a profile. Allow new profiles only with an invite code from your admin dashboard, and hide the option to use openGym without an account:
+Allow new profiles only with an invite code from your admin dashboard, and hide the option to use openGym without an account:
 ```sh
 pergola add config-data default -p $PROJECT_ID -s dev \
   --env INVITE_ONLY=1 \
   --env ALLOW_GUEST=0
 
 pergola push release -p $PROJECT_ID -s dev -c default
+```
+
+Once `curl https://<your_opengym_url>/api/config` shows `"invite_only":true`, check that you are the only one:
+```sh
+curl https://<your_opengym_url>/api/health
+```
+The answer must show `"users":1`, and your **Settings** must show the **Admin dashboard** under **Account**. If you are the admin but there are more profiles, remove the others in the **Admin dashboard**. If you are not the admin, someone else was faster and now owns this Stage. Delete it and repeat steps 3 to 7 with a new Stage name, for example `prod`, in place of `dev`:
+```sh
+pergola delete stage dev -p $PROJECT_ID
 ```
 
 🚀 **That's it! Your openGym is live at the URL Pergola has provided above.**
@@ -106,6 +113,7 @@ pergola logs component api -p $PROJECT_ID -s dev --follow
 **Any command you run is executed seamlessly *inside* the Stage, not on your local machine.**
 
 ---
+
 ### Configuration options
 
 The [pergola.yaml](pergola.yaml) maps one persistent storage, so a restart does not delete your data:
@@ -127,11 +135,11 @@ You can manage the following configuration data on Pergola:
 
 Re-release (with same Build) after changing any of the configuration data keys above. See [Pergola Stage Configuration](https://docs.pergola.cloud/docs/reference/configurations) for further details.
 
-The [pergola.yaml](pergola.yaml) sets `FIRST_USER_ADMIN=1`, which only applies while no profile exists. You can add further [openGym environment variables](https://github.com/DuarteSantos8/openGym/blob/main/docs/SELF_HOSTING.md), for example `PASSWORD_LOGIN` or the sign-in with your own identity provider, to the `env` of `api` in the [pergola.yaml](pergola.yaml) of your fork.
+The [pergola.yaml](pergola.yaml) sets `FIRST_USER_ADMIN=1`, which only applies while no profile exists. You can add further [openGym environment variables](https://github.com/DuarteSantos8/openGym/blob/main/docs/SELF_HOSTING.md), for example `PASSWORD_LOGIN` or the sign-in with your own identity provider, to the `env` of `api` in the [pergola.yaml](pergola.yaml) of your fork. Add secrets such as `OIDC_CLIENT_SECRET` with a `config-ref` and bind them with `pergola add config-data`, so they stay out of your fork.
 
 The image of `web` expects Docker's DNS. A small start script in the [pergola.yaml](pergola.yaml) points it to the DNS of the Stage before nginx starts, so `web` finds `api` after every restart.
 
-Run a single instance only, because openGym keeps its data in files and its sessions in memory.
+Run a single instance only, because openGym keeps its data in files on one storage, so a second instance would be a second writer.
 
 ---
 ## Customisation
